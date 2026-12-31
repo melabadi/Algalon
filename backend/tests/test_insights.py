@@ -196,6 +196,30 @@ class BuildInsightsTests(unittest.TestCase):
         self.assertEqual(coverage["signal"]["level"], "none")
         self.assertIsNone(coverage["severity"])
 
+    def test_phase_time_bounds_distinguish_rounding_from_excess(self) -> None:
+        session = _session(
+            0, validation=False, elapsedSeconds=0.51, activeSeconds=0.46,
+            engagedSeconds=0.46, activityDensity=0.46 / 0.51,
+        )
+        session["durationSeconds"] = 0.51
+        usage = session["usage"]
+        assert isinstance(usage, dict)
+        phase = usage["phases"]["unclassified"]
+        phase.update(activeSeconds=0.46, allocatedSeconds=0.46, toolActiveSeconds=0.51)
+
+        for field, rounded, excess in (
+            ("allocatedSeconds", 0.4600000000000001, 0.47),
+            ("activeSeconds", 0.4600000000000001, 0.47),
+            ("toolActiveSeconds", 0.5100000000000001, 0.52),
+        ):
+            original = phase[field]
+            for value, complete in ((rounded, 1), (excess, 0)):
+                with self.subTest(field=field, value=value):
+                    phase[field] = value
+                    result = build_insights([session], [], 30, now=NOW)
+                    self.assertEqual(result["evidenceHealth"]["completeSessions"], complete)
+            phase[field] = original
+
     def test_incomplete_session_usage_fails_closed(self) -> None:
         session = _session(0, validation=True)
         usage = session["usage"]
