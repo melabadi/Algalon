@@ -406,6 +406,11 @@ PHASE_TIME_FIELDS = ("activeSeconds", "allocatedSeconds", "toolActiveSeconds")
 MAX_MODEL_ROWS = 10_000
 
 
+def _within_phase_limit(seconds: float, limit: float) -> bool:
+    # A phase can round just above its session total, even when it owns all the time.
+    return seconds <= limit or isclose(seconds, limit, rel_tol=1e-9, abs_tol=1e-9)
+
+
 def _complete_usage(usage: Any, duration_seconds: Any) -> bool:
     if not isinstance(usage, dict) or any(field not in usage for field in USAGE_FIELDS):
         return False
@@ -609,9 +614,9 @@ def _complete_usage(usage: Any, duration_seconds: Any) -> bool:
         and elapsed_seconds > 0
         and isclose(elapsed_seconds, duration, rel_tol=1e-9, abs_tol=1e-9)
         and active_seconds <= engaged_seconds <= elapsed_seconds
-        and all(value <= active_seconds for value in phase_active_values)
-        and all(value <= engaged_seconds for value in phase_allocated_values)
-        and all(value <= elapsed_seconds for value in phase_tool_active_values)
+        and all(_within_phase_limit(value, active_seconds) for value in phase_active_values)
+        and all(_within_phase_limit(value, engaged_seconds) for value in phase_allocated_values)
+        and all(_within_phase_limit(value, elapsed_seconds) for value in phase_tool_active_values)
         and isclose(phases_active_seconds, active_seconds, rel_tol=1e-9, abs_tol=1e-9)
         and isclose(phases_allocated_seconds, engaged_seconds, rel_tol=1e-9, abs_tol=1e-9)
         and all(
